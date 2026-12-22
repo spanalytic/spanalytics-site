@@ -1,0 +1,58 @@
+name: Boxing Day Challenge scores
+
+# Refreshes runners, non-runners, racing results and a copy of every score.
+# From 18:00 on Christmas Day one run stays alive (GitHub's schedule is too
+# irregular to rely on) and starts its successor before the 6-hour job limit.
+# Outside 22-27 December nothing is scheduled.
+on:
+  schedule:
+    - cron: "7,37 * 22-27 12 *"
+  push:
+    branches: [main]
+    paths: ["boxing-day/**", ".github/workflows/boxing-day.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # publishes live.json to the boxing-day-data branch
+  actions: write    # lets a run start its successor
+
+concurrency:
+  group: boxing-day
+  cancel-in-progress: false
+
+jobs:
+  scores:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Refresh until there is nothing left to refresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          mkdir -p /tmp/data
+          curl -fsS "https://raw.githubusercontent.com/${REPO}/boxing-day-data/live.json" -o /tmp/data/live.json || cp boxing-day/data/live.json /tmp/data/live.json
+          stop=$((SECONDS + 330 * 60))
+          while :; do
+            git fetch -q origin main && git reset -q --hard origin/main   # picks up edits to overrides.json
+            cp /tmp/data/live.json /tmp/before.json
+            if node boxing-day/tools/update.mjs /tmp/data/live.json; then
+              same=$(node -e 'const f=require("fs"),r=p=>{const j=JSON.parse(f.readFileSync(p));delete j.checked;return JSON.stringify(j)};console.log(r("/tmp/before.json")===r("/tmp/data/live.json"))')
+              if [ "$same" = "false" ] || [ -z "$pushed" ]; then
+                ( cd /tmp/data && rm -rf .git && git init -q -b boxing-day-data && git add live.json \
+                  && git -c user.name=boxing-day-bot -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -q -m "Scores $(date -u +%FT%H:%MZ)" \
+                  && git push -q -f "$remote" boxing-day-data ) && pushed=1 && echo "Published."
+              fi
+            fi
+            wait=$(node boxing-day/tools/update.mjs --plan)
+            case "$wait" in once|stop) echo "Nothing more to do now ($wait)."; break;; esac
+            if [ $SECONDS -ge $stop ]; then
+              echo "Handing over to a new run."; gh workflow run boxing-day.yml --ref main -R "$REPO"; break
+            fi
+            sleep "$wait"
+          done

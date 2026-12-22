@@ -1,0 +1,38 @@
+    // ---- Boxing Day Challenge 2026 (spanalytics.xyz/boxing-day) ----
+    // One card per name. No edits, no deletes. Cricket picks close at the first
+    // ball (23:30 on 25 Dec), everything else at noon on 26 Dec, by the server's
+    // clock. Nobody can read a card through the site before noon.
+    function bdOpen() { return request.time < timestamp.date(2026, 12, 26) + duration.value(12, 'h'); }
+    function bdCricketOpen() { return request.time < timestamp.date(2026, 12, 25) + duration.value(1410, 'm'); }
+    function bdName(n) { return n is string && n.size() >= 1 && n.size() <= 20; }
+    function bdHorse(h) { return h is string && h.matches('[0-9]{1,9}'); }
+    function bdCricket(d) {
+      return bdCricketOpen()
+        ? d.q12 in ['AUS', 'NZL'] && d.q13 in ['Y', 'N'] && d.q14 in ['Y', 'N']
+        : !d.keys().hasAny(['q12', 'q13', 'q14']);
+    }
+    function bdCard(d) {
+      return d.keys().hasOnly(['name', 'code', 'at', 'q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'q9', 'q10',
+                               'q11', 'q12', 'q13', 'q14', 'q15', 'q16', 'q17', 'q18', 'q19', 'q20'])
+        && bdName(d.name) && d.at == request.time && d.code == 'FAMILY-CODE'
+        && d.q1 in ['H', 'D', 'A'] && d.q2 in ['H', 'D', 'A'] && d.q3 in ['H', 'D', 'A'] && d.q4 in ['H', 'D', 'A']
+        && d.q5 in ['H', 'D', 'A'] && d.q6 in ['H', 'D', 'A'] && d.q7 in ['H', 'D', 'A']
+        && bdHorse(d.q8) && bdHorse(d.q9) && bdHorse(d.q10) && bdHorse(d.q11)
+        && bdCricket(d)
+        && d.q15 in ['POR', 'WAS'] && d.q16 in ['CHA', 'ATL'] && d.q17 in ['TBL', 'FLA'] && d.q18 in ['TOR', 'MTL']
+        && d.q19 is int && d.q19 >= 0 && d.q19 <= 70
+        && d.q20 is number && d.q20 >= 0 && d.q20 <= 99;
+    }
+    match /bd26_names/{id} {
+      allow read: if true;
+      allow create: if bdOpen() && request.resource.data.keys().hasOnly(['name', 'at'])
+        && bdName(request.resource.data.name) && request.resource.data.at == request.time
+        && getAfter(/databases/$(database)/documents/bd26_cards/$(id)).data.at == request.time;
+      allow update, delete: if false;
+    }
+    match /bd26_cards/{id} {
+      allow read: if !bdOpen();
+      allow create: if bdOpen() && id.matches('[a-z0-9-]{1,40}') && bdCard(request.resource.data)
+        && getAfter(/databases/$(database)/documents/bd26_names/$(id)).data.name == request.resource.data.name;
+      allow update, delete: if false;
+    }
