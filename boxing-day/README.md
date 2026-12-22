@@ -17,8 +17,8 @@ non-runners and racing results come from Sporting Life through the GitHub Action
 from noon to 17:00 on Boxing Day (GitHub caches the file for up to 5 minutes).
 
 ## Hiding and locking
-Firestore's own clock enforces it: cricket picks close at 23:30 on 25 December, cards close at 12:00
-on 26 December, and nobody can read a card through the site before then. Cards can't be edited.
+Firestore's own clock enforces it: cards close at 12:00 on
+26 December, and nobody can read a card through the site before then. Cards can't be edited.
 The project owner can still see or delete cards in the Firebase console.
 
 ## Correcting a result

@@ -1,15 +1,12 @@
     // ---- Boxing Day Challenge 2026 (spanalytics.xyz/boxing-day) ----
-    // One card per name. No edits, no deletes. Cricket picks close at the first
-    // ball (23:30 on 25 Dec), everything else at noon on 26 Dec, by the server's
-    // clock. Nobody can read a card through the site before noon.
+    // One card per name, all 20 picks, no edits, no deletes. Cards close at noon
+    // on 26 Dec by the server's clock. Nobody can read a card through the site
+    // before then.
     function bdOpen() { return request.time < timestamp.date(2026, 12, 26) + duration.value(12, 'h'); }
-    function bdCricketOpen() { return request.time < timestamp.date(2026, 12, 25) + duration.value(1410, 'm'); }
     function bdName(n) { return n is string && n.size() >= 1 && n.size() <= 20; }
     function bdHorse(h) { return h is string && h.matches('[0-9]{1,9}'); }
     function bdCricket(d) {
-      return bdCricketOpen()
-        ? d.q12 in ['AUS', 'NZL'] && d.q13 in ['Y', 'N'] && d.q14 in ['Y', 'N']
-        : !d.keys().hasAny(['q12', 'q13', 'q14']);
+      return d.q12 in ['AUS', 'NZL'] && d.q13 in ['Y', 'N'] && d.q14 in ['Y', 'N'];
     }
     function bdCard(d) {
       return d.keys().hasOnly(['name', 'code', 'at', 'q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'q9', 'q10',

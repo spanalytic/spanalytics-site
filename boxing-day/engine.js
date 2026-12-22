@@ -3,9 +3,9 @@
 
 export const T = {
   opens:   Date.parse("2026-12-23T11:00:00Z"), // after final racing declarations (10:00)
-  cricket: Date.parse("2026-12-25T23:30:00Z"), // first ball at the MCG: Q12-14 close
+  cricket: Date.parse("2026-12-26T23:30:00Z"), // first ball of day two at the MCG
   closes:  Date.parse("2026-12-26T12:00:00Z"), // noon Irish time: cards close and are revealed
-  end:     Date.parse("2026-12-27T06:00:00Z"),
+  end:     Date.parse("2026-12-27T09:00:00Z"), // day two of the Test finishes about 07:00
 };
 
 const fb = (n, id, at, home, away) => ({ n, id, at, home, away, type: "fb", round: 1, max: 2 });
@@ -15,7 +15,7 @@ const us = (n, id, at, sport, away, home) => ({ n, id, at, sport, away, home, ty
 export const ROUNDS = [
   { r: 1, name: "Premier League", note: "2 points for each correct result" },
   { r: 2, name: "Kempton races", note: "5 for a win, 2 second, 1 third" },
-  { r: 3, name: "Boxing Day Test", note: "4 points each. First day's play only" },
+  { r: 3, name: "Boxing Day Test", note: "4 points each. Day two only: Saturday 23:30 to about 07:00" },
   { r: 4, name: "NBA and NHL", note: "3 points for each winner, overtime included" },
   { r: 5, name: "Bonus", note: "6 if exact, 3 if within one, 1 if within two" },
 ];
@@ -32,9 +32,9 @@ export const QS = [
   race(9, 955226, "2026-12-26T13:55Z", "Christmas Hurdle"),
   race(10, 951356, "2026-12-26T14:30Z", "King George VI Chase"),
   race(11, 955228, "2026-12-26T15:40Z", "Kempton Mares' Handicap Hurdle"),
-  { n: 12, type: "cr", round: 3, max: 4, at: "2026-12-25T23:30Z", text: "Higher runs scored on the day", opts: [["AUS", "Australia"], ["NZL", "New Zealand"]] },
-  { n: 13, type: "cr", round: 3, max: 4, at: "2026-12-25T23:30Z", text: "10 or more wickets on the day?", opts: [["Y", "Yes"], ["N", "No"]] },
-  { n: 14, type: "cr", round: 3, max: 4, at: "2026-12-25T23:30Z", text: "Any batter scores a century on the day?", opts: [["Y", "Yes"], ["N", "No"]] },
+  { n: 12, type: "cr", round: 3, max: 4, at: "2026-12-26T23:30Z", text: "Higher runs scored on day two", opts: [["AUS", "Australia"], ["NZL", "New Zealand"]] },
+  { n: 13, type: "cr", round: 3, max: 4, at: "2026-12-26T23:30Z", text: "10 or more wickets on day two?", opts: [["Y", "Yes"], ["N", "No"]] },
+  { n: 14, type: "cr", round: 3, max: 4, at: "2026-12-26T23:30Z", text: "Any batter reaches a century on day two?", opts: [["Y", "Yes"], ["N", "No"]] },
   us(15, "401910187", "2026-12-26T18:00Z", "NBA", ["POR", "Portland Trail Blazers"], ["WAS", "Washington Wizards"]),
   us(16, "401910188", "2026-12-26T20:30Z", "NBA", ["CHA", "Charlotte Hornets"], ["ATL", "Atlanta Hawks"]),
   us(17, "401892994", "2026-12-26T23:00Z", "NHL", ["TBL", "Tampa Bay Lightning"], ["FLA", "Florida Panthers"]),
@@ -62,40 +62,53 @@ export function readGame(ev, q) {
   return { ...g, s: "live" };
 }
 
-/** ESPN cricket summary -> day one of the Test only. Safe to call after day two has begun. */
-export function readCricket(sum) {
-  const code = (n) => (/New Zealand/i.test(n) ? "NZL" : "AUS");
-  const comp = sum.header?.competitions?.[0] || {}, notes = sum.notes || [];
-  const st = comp.status?.type || {};
-  const day1 = notes.filter((n) => n.dayNumber === "1").map((n) => n.text || "");
-  const later = notes.some((n) => Number(n.dayNumber) > 1);
-  const out = { s: "pre", runs: { AUS: 0, NZL: 0 }, wkts: 0, ton: false, text: st.summary || "" };
-  if (/abandon|cancel/i.test(`${st.description} ${comp.status?.summary}`) && !day1.length) return { ...out, s: "void" };
-  if (st.state === "pre" && !day1.length) return out;
-
-  out.ton = day1.some((t) => /^[^:]+: [1-9]00 off /.test(t));
-  const ended = later || day1.some((t) => /^(End Of Day|Stumps)/i.test(t));
-  const wk = { AUS: 0, NZL: 0 };
-  if (!later) { // everything on the scorecard so far belongs to day one
-    for (const t of comp.competitors || [])
-      for (const l of t.linescores || []) if (l.isBatting) {
-        const k = code(t.team.displayName); out.runs[k] += l.runs || 0; wk[k] += l.wickets || 0;
-      }
-    for (const t of sum.rosters || []) for (const p of t.roster || []) for (const l of p.linescores || [])
-      for (const m of l.linescores || []) for (const cat of m.statistics?.categories || []) {
-        const v = (k) => cat.stats?.find((x) => x.name === k)?.value;
-        if (v("batted") && v("runs") >= 100) out.ton = true;
-      }
-  }
-  if (ended && (later || !(out.runs.AUS + out.runs.NZL))) { // rebuild day one from its closing notes
-    for (const t of day1) {
-      const m = t.match(/^(?:Innings Break|End Of Day|Stumps): (.+?) - (\d+)(?:\/(\d+))?/i);
-      if (!m) continue;
-      const k = code(m[1]); out.runs[k] = Math.max(out.runs[k], +m[2]); wk[k] = Math.max(wk[k], +(m[3] ?? 10));
+const TEST_DAY = 2;
+/** Each side's match total and wickets at the close of day `n`, from the scorer's notes. */
+export function closeOf(notes, n) {
+  const t = {}, at = (k) => (t[k] ||= { runs: 0, wkts: 0, r: 0, w: 0 }); // runs/wkts: finished innings, r/w: innings in progress
+  let ended = false, last = "";
+  for (let d = 1; d <= n; d++) {
+    ended = false;
+    const day = notes.filter((x) => Number(x.dayNumber) === d);
+    const close = (k, r, w) => { ended = true; if (last !== `${k}${r}/${w}`) Object.assign(at(k), { r, w }); };
+    for (const { text = "" } of day) {
+      const m = text.match(/^(Innings Break|End Of Day|Stumps): (.+?) - (\d+)(?:\/(\d+))?/i);
+      if (!m || ended) continue; // notes after the close are repeats
+      const k = m[2], r = +m[3], w = +(m[4] ?? 10);
+      if (/^Innings/i.test(m[1])) { const x = at(k); x.runs += r; x.wkts += w; x.r = x.w = 0; last = `${k}${r}/${w}`; } else close(k, r, w);
+    }
+    if (!ended) for (const { text = "" } of day) {
+      const m = text.match(/^day \d+ - (.+?) (?:1st|2nd) innings (\d+)(?:\/(\d+))?/i);
+      if (m && !/end of match/.test(text)) close(m[1], +m[2], +(m[3] ?? 10));
     }
   }
-  out.wkts = wk.AUS + wk.NZL;
-  out.s = ended ? (out.runs.AUS + out.runs.NZL ? "final" : "void") : "live";
+  return { ended, side: Object.fromEntries(Object.entries(t).map(([k, x]) => [k, { runs: x.runs + x.r, wkts: x.wkts + x.w }])) };
+}
+
+/** ESPN cricket summary -> the second day of the Test only: match totals now, less the totals at the close of day one. */
+export function readCricket(sum, prev, day = TEST_DAY) {
+  const comp = sum.header?.competitions?.[0] || {}, notes = sum.notes || [], st = comp.status?.type || {};
+  const code = (k) => (/New Zealand/i.test(k) ? "NZL" : "AUS");
+  const pack = (side) => { const o = { AUS: 0, NZL: 0, wkts: 0 }; for (const [k, x] of Object.entries(side)) { o[code(k)] += x.runs; o.wkts += x.wkts; } return o; };
+  const on = notes.filter((n) => Number(n.dayNumber) === day), later = notes.some((n) => Number(n.dayNumber) > day);
+  const eve = closeOf(notes, day - 1), base = eve.ended ? pack(eve.side) : prev?.base || null;
+  const out = { s: "pre", runs: { AUS: 0, NZL: 0 }, wkts: 0, ton: false, ...(base && { base }) };
+
+  const card = { AUS: 0, NZL: 0, wkts: 0 };
+  for (const t of comp.competitors || []) for (const l of t.linescores || []) if (l.isBatting) { card[code(t.team.displayName)] += l.runs || 0; card.wkts += l.wickets || 0; }
+  const moved = base && ["AUS", "NZL", "wkts"].some((k) => card[k] !== base[k]);
+  if (st.state === "post" && !on.length && !later && !moved) return { ...out, s: "void" }; // over before day two
+  if (!base || (!on.length && !later && !moved)) return out;
+
+  const shut = closeOf(notes, day);
+  if (later && !shut.ended) return prev?.s === "final" ? prev : { ...out, ...prev, s: "live" }; // no closing score to work from: hold what we had
+  const to = later ? pack(shut.side) : card; // the scorecard rolls on into day three, the notes do not
+  out.runs = { AUS: to.AUS - base.AUS, NZL: to.NZL - base.NZL };
+  out.wkts = to.wkts - base.wkts;
+  out.ton = on.some((n) => /^[^:]+: 100 off /.test(n.text || ""));
+  if (Math.min(out.runs.AUS, out.runs.NZL, out.wkts) < 0) return { ...out, ...prev, s: "live" };
+  const played = out.runs.AUS + out.runs.NZL + out.wkts > 0;
+  out.s = shut.ended || later || st.state === "post" ? (played ? "final" : "void") : "live";
   return out;
 }
 

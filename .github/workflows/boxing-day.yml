@@ -1,7 +1,7 @@
 name: Boxing Day Challenge scores
 
 # Refreshes runners, non-runners, racing results and a copy of every score.
-# From 18:00 on Christmas Day one run stays alive (GitHub's schedule is too
+# From 18:00 on Christmas Day until 09:00 on 27 December one run stays alive (GitHub's schedule is too
 # irregular to rely on) and starts its successor before the 6-hour job limit.
 # Outside 22-27 December nothing is scheduled.
 on:

@@ -8,11 +8,11 @@ const mem = {
   get(k, d) { try { return JSON.parse(localStorage.getItem("bd26." + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem("bd26." + k, JSON.stringify(v)); } catch { /* private mode: carry on without */ } },
 };
-const S = { live: { games: {}, races: {}, cricket: { s: "pre" } }, names: null, cards: null, draft: mem.get("draft", { name: "", picks: {} }),
+const blank = () => ({ name: "", picks: {}, v: 2 }); // v2: cricket questions moved to day two
+const S = { live: { games: {}, races: {}, cricket: { s: "pre" } }, names: null, cards: null, draft: mem.get("draft", blank()),
   mine: mem.get("mine", []), code: mem.get("code", ""), skew: 0, store: null, fresh: true, open: new Set() };
 const now = () => cfg.now?.() ?? Date.now() + S.skew;
 const phase = () => (now() < T.closes ? "pre" : "post");
-const cricketOpen = () => now() < T.cricket;
 
 const fmt = (o) => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Dublin", hourCycle: "h23", ...o });
 const hm = fmt({ hour: "2-digit", minute: "2-digit" }), day = fmt({ weekday: "short" });
@@ -22,7 +22,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 // ---------- words for questions and picks ----------
 const title = (q) => q.type === "fb" ? `${q.home} v ${q.away}` : q.type === "us" ? `${q.away[1]} v ${q.home[1]}` : q.type === "race" ? q.name : q.text;
-const SHORT = { 12: "Higher runs", 13: "10+ wickets", 14: "A century", 19: "Total goals", 20: "King George margin" };
+const SHORT = { 12: "Higher runs, day two", 13: "10+ wickets, day two", 14: "A century, day two", 19: "Total goals", 20: "King George margin" };
 const brief = (q) => q.type === "fb" ? title(q) : q.type === "us" ? `${q.away[1].split(" ").at(-1)} v ${q.home[1].split(" ").at(-1)}` : SHORT[q.n] || q.name;
 const horse = (n, id) => { const r = S.live.races?.[n]; return r?.runners.find((h) => h.id === String(id)) || r?.gone.find((h) => h.id === String(id)); };
 function said(q, v, short) {
@@ -53,7 +53,7 @@ function ask(q) {
   return `<fieldset id="f${q.n}"><legend><label class="qt" for="q${q.n}">${q.text}<small>${q.type === "goals" ? "A whole number" : "For example 2.5. Official margins go in quarters"}</small></label></legend>
     <input class="txt num" id="q${q.n}" name="q${q.n}" type="number" inputmode="${q.type === "goals" ? "numeric" : "decimal"}" min="0" max="${q.type === "goals" ? 70 : 99}" step="${q.type === "goals" ? 1 : 0.25}" value="${esc(v ?? "")}"></fieldset>`;
 }
-const needed = () => QS.filter((q) => q.type !== "cr" || cricketOpen());
+const needed = () => QS;
 const missing = () => needed().filter((q) => S.draft.picks[q.n] === undefined || S.draft.picks[q.n] === "" || isOut(q, S.draft.picks[q.n]));
 
 function drawCard() {
@@ -66,13 +66,13 @@ function drawCard() {
     el.innerHTML = `<div class="stack">${S.mine.map((c, i) => `<div class="sheet"><div class="done">${gift(hue(c.name))}<div><h2>${esc(c.name)}'s card is in</h2><p class="lede">Wrapped up and under the tree. Everyone's cards open together at noon on Boxing Day.</p></div></div>
       ${i ? "" : `<p style="margin-top:18px"><button class="btn" id="another" type="button">Fill in a card for someone else</button></p>`}${sealed(c)}</div>`).join("")}<div class="sheet">${pull()}</div></div>`;
     wirePull(el);
-    $("another").onclick = () => { S.another = true; S.draft = { name: "", picks: {} }; drawCard(); scrollTo(0, 0); };
+    $("another").onclick = () => { S.another = true; S.draft = blank(); drawCard(); scrollTo(0, 0); };
     return;
   }
   const rnd = (r) => `<div class="rnd r${r}" style="--o:${r}"><header><h2>${ROUNDS[r - 1].name}</h2><p>${ROUNDS[r - 1].note}</p>${gift([4, 3, 0, 2, 5][r - 1])}</header>${
-    r === 3 && !cricketOpen() ? `<p class="shut">Closed. Play started at 23:30 on Christmas night.</p>` : QS.filter((q) => q.round === r).map(ask).join("")}</div>`;
+     QS.filter((q) => q.round === r).map(ask).join("")}</div>`;
   el.innerHTML = `<form id="form" novalidate><div class="sheet"><h2>Fill in your card</h2>
-    <p class="lede">20 picks, ${MAX} points. Your card stays wrapped until noon on Boxing Day, and it can't be changed once it's in.${cricketOpen() ? " The cricket closes at 23:30 on Christmas night, when play starts in Melbourne." : ""}</p>
+    <p class="lede">20 picks, ${MAX} points. Your card stays wrapped until noon on Boxing Day, and it can't be changed once it's in.</p>
     <div class="who"><label>Your name<input class="txt" id="name" maxlength="20" autocomplete="given-name" value="${esc(S.draft.name)}"></label>
     ${S.code ? "" : `<label>Family code<input class="txt" id="code" maxlength="30" autocapitalize="off" autocomplete="off" spellcheck="false"></label>`}</div></div>
     <div class="coupon"><div class="col">${rnd(1)}${rnd(3)}${rnd(4)}${rnd(5)}</div><div class="col">${rnd(2)}</div></div>
@@ -126,13 +126,12 @@ function review() {
       if (!S.store) throw Object.assign(new Error("offline"), { why: "network" });
       await S.store.submit(name, picks, code);
       S.code = code; mem.set("code", code); S.mine.unshift({ name, picks }); mem.set("mine", S.mine);
-      S.draft = { name: "", picks: {} }; mem.set("draft", S.draft); S.another = false;
+      S.draft = blank(); mem.set("draft", S.draft); S.another = false;
       d.close(); drawCard(); scrollTo(0, 0); confetti(); loadNames();
     } catch (e) {
       $("rv-e").textContent = e.why === "taken" ? `There is already a card for ${name}. Go back and use a different name.`
         : e.why === "network" ? "No connection, so your card is not in yet. Your picks are saved on this phone. Try again."
         : now() >= T.closes ? "Cards closed at noon, so this one was not accepted."
-        : picks[12] && !cricketOpen() ? "The cricket has just closed. Go back and submit without it."
         : "Not accepted. The family code is probably wrong: check the message the link came in.";
       if (e.why === "refused") { S.code = ""; mem.set("code", ""); const n = S.draft.name; drawCard(); S.draft.name = n; }
       b.disabled = false; b.textContent = "Submit my card";
@@ -212,7 +211,7 @@ function tick() {
   const left = T.closes - now(), h = Math.floor(left / 36e5), m = Math.floor(left / 6e4) % 60;
   const span = h >= 48 ? `${Math.floor(h / 24)} days` : h ? `${plural(h, "hour")} ${m} min` : `${m + 1} min`;
   $("clock").textContent = left > 0 ? `Cards close in ${span}` : now() < T.end ? "Scores update by themselves" : "Full time";
-  const key = `${phase()}|${cricketOpen()}|${now() < T.opens}`;
+  const key = `${phase()}|${now() < T.opens}`;
   if (S.key && S.key !== key) { S.key = key; drawCard(); draw(); route(); if (phase() === "post") loadCards(); }
   S.key = key;
 }
@@ -238,8 +237,8 @@ async function loadLive() {
     .sort((a, b) => String(b.checked).localeCompare(String(a.checked)))[0];
   S.fresh = !!base;
   const L = base || S.live;
-  if (now() > T.cricket - 6e5 && now() < T.end) { // straight from the source, so scores are seconds old
-    const [games, cr] = await Promise.all([fetchGames(get), L.cricket?.s === "final" ? null : get(CRICKET_URL).then(readCricket).catch(() => null)]);
+  if (now() > T.closes - 6e5 && now() < T.end) { // straight from the source, so scores are seconds old
+    const [games, cr] = await Promise.all([fetchGames(get), L.cricket?.s === "final" || now() < T.cricket ? null : get(CRICKET_URL).then((j) => readCricket(j, L.cricket)).catch(() => null)]);
     L.games = { ...L.games, ...games }; if (cr) L.cricket = cr;
   }
   S.live = L; draw();
@@ -248,6 +247,7 @@ async function loadNames() { try { S.names = await S.store.names(); draw(); } ca
 async function loadCards() { try { S.cards = await S.store.cards(); draw(); } catch (e) { console.warn(e); setTimeout(loadCards, 8000); } }
 
 async function start() {
+  if (S.draft.v !== 2) { for (const n of [12, 13, 14]) delete S.draft.picks[n]; S.draft.v = 2; mem.set("draft", S.draft); }
   const j = location.hash.match(/^#join-([\w-]+)$/);
   if (j) { S.code = j[1]; mem.set("code", S.code); history.replaceState(null, "", location.pathname + location.search); }
   if (!cfg.now) try { const d = Date.parse((await fetch("config.js", { method: "HEAD", cache: "no-store" })).headers.get("date")); if (d && Math.abs(d - Date.now()) > 5000) S.skew = d - Date.now(); } catch { /* use the phone's clock */ }
@@ -258,7 +258,7 @@ async function start() {
   if (S.store) { loadNames(); if (phase() === "post") loadCards(); }
   let n = 0;
   setInterval(() => { if (document.hidden || cfg.live) return; n++;
-    const busy = now() > T.cricket && now() < T.end;
+    const busy = now() > T.closes && now() < T.end;
     if (busy || n % 8 === 0) loadLive().catch(console.warn);
     if (n % (phase() === "pre" ? 4 : 20) === 0 && S.store) phase() === "pre" ? loadNames() : loadCards();
   }, 30000);

@@ -9,7 +9,7 @@ if (process.argv[2] === "--plan") {
   const p = now > T.end ? "stop"
     : now < at("2026-12-25T18:00Z") ? "once"                                        // half-hourly cron is enough
     : now >= at("2026-12-26T12:00Z") && now < at("2026-12-26T17:00Z") ? 120         // racing
-    : now < at("2026-12-25T23:00Z") ? 1500 : 300;
+    : now < at("2026-12-26T09:00Z") ? 1500 : 300;
   console.log(p); process.exit(0);
 }
 
@@ -28,8 +28,8 @@ const live = { games: { ...prev.games }, races: { ...prev.races }, cricket: prev
 const problems = [];
 
 Object.assign(live.games, await fetchGames((u) => get(u, "json")));
-if (live.cricket.s !== "final" && now > T.cricket - 3600e3)
-  try { live.cricket = readCricket(await get(CRICKET_URL, "json")); } catch (e) { problems.push(e.message); }
+if (live.cricket.s !== "final" && now > at("2026-12-26T07:00Z")) // from the close of day one
+  try { live.cricket = readCricket(await get(CRICKET_URL, "json"), live.cricket); if (live.cricket.s === "pre" && now > at("2026-12-27T08:30Z")) live.cricket.s = "void"; /* washed out */ } catch (e) { problems.push(e.message); }
 
 for (const q of QS.filter((x) => x.type === "race")) try {
   const kinds = now > at(q.at) ? ["results", "racecards"] : ["racecards"];
