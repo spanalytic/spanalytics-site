@@ -1,13 +1,12 @@
 // Refreshes live.json: runners, racing results, and a copy of every score.
 //   node tools/update.mjs <live.json>      refresh in place
-//   node tools/update.mjs --plan           seconds until the next refresh, or "once" / "stop"
+//   node tools/update.mjs --plan           seconds until the next refresh, or "stop"
 import { readFile, writeFile } from "node:fs/promises";
 import { QS, T, fetchGames, readCricket, readRace, CRICKET_URL } from "../engine.js";
 
 const now = Date.now(), at = (s) => Date.parse(s);
 if (process.argv[2] === "--plan") {
   const p = now > T.end ? "stop"
-    : now < at("2026-12-25T18:00Z") ? "once"                                        // half-hourly cron is enough
     : now >= at("2026-12-26T12:00Z") && now < at("2026-12-26T17:00Z") ? 120         // racing
     : now < at("2026-12-26T09:00Z") ? 1500 : 300;
   console.log(p); process.exit(0);

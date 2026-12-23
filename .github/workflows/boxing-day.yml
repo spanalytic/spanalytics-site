@@ -1,8 +1,9 @@
 name: Boxing Day Challenge scores
 
 # Refreshes runners, non-runners, racing results and a copy of every score.
-# From 18:00 on Christmas Day until 09:00 on 27 December one run stays alive (GitHub's schedule is too
-# irregular to rely on) and starts its successor before the 6-hour job limit.
+# One run stays alive until 09:00 on 27 December and starts its successor before
+# the 6-hour job limit. GitHub's schedule is only the backup: on 23 December it
+# ran every six hours instead of every 30 minutes.
 # Outside 22-27 December nothing is scheduled.
 on:
   schedule:
@@ -50,7 +51,7 @@ jobs:
               fi
             fi
             wait=$(node boxing-day/tools/update.mjs --plan)
-            case "$wait" in once|stop) echo "Nothing more to do now ($wait)."; break;; esac
+            case "$wait" in stop) echo "Event over, nothing more to do."; break;; esac
             if [ $SECONDS -ge $stop ]; then
               echo "Handing over to a new run."; gh workflow run boxing-day.yml --ref main -R "$REPO"; break
             fi

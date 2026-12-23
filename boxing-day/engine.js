@@ -123,8 +123,11 @@ const dec = (f) => { const m = String(f || "").match(/^(\d+)\/(\d+)$/); return m
 /** Sporting Life race JSON -> {s, runners, gone, margin}. Horses that vanish or are marked out go to `gone`. */
 export function readRace(r, prev) {
   const sum = r.race_summary, runners = [], gone = new Map((prev?.gone || []).map((h) => [h.id, h]));
+  // The feed sometimes gives a horse a new id. Picks are stored by id, so a horse keeps the first one we saw.
+  const key = (n) => n.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const known = new Map([...(prev?.gone || []), ...(prev?.runners || [])].map((h) => [key(h.name), h.id]));
   for (const x of r.rides || []) {
-    const h = { id: String(x.horse.horse_reference.id), no: x.cloth_number, name: x.horse.name };
+    const h = { id: known.get(key(x.horse.name)) || String(x.horse.horse_reference.id), no: x.cloth_number, name: x.horse.name };
     if (x.ride_status !== "RUNNER") { gone.set(h.id, h); continue; }
     gone.delete(h.id);
     const books = (x.bookmakerOdds || []).filter((b) => b.decimalOdds).sort((a, b) => b.decimalOdds - a.decimalOdds);
