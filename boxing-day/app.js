@@ -11,6 +11,8 @@ const mem = {
 const blank = () => ({ name: "", picks: {}, v: 2 }); // v2: cricket questions moved to day two
 const S = { live: { games: {}, races: {}, cricket: { s: "pre" } }, names: null, cards: null, draft: mem.get("draft", blank()),
   mine: mem.get("mine", []), code: mem.get("code", ""), skew: 0, store: null, fresh: true, open: new Set() };
+const saveDraft = () => { if (!S.draft.edit) mem.set("draft", S.draft); }; // changes to a submitted card are only kept once saved
+const mineOf = (id) => S.mine.find((c) => slug(c.name) === id);
 const now = () => cfg.now?.() ?? Date.now() + S.skew;
 const phase = () => (now() < T.closes ? "pre" : "post");
 
@@ -62,22 +64,27 @@ function drawCard() {
     el.innerHTML = `<div class="stack"><div class="sheet"><h2>Cards are closed</h2><p class="lede">Entries shut at noon. ${S.mine.length ? "Here is what you picked." : "Everyone's picks are now open under Picks."}</p></div>${S.mine.map((c) => `<div class="sheet"><h2>${esc(c.name)}</h2>${sealed(c)}</div>`).join("")}</div>`;
     return;
   }
-  if (S.mine.length && !S.another) {
-    el.innerHTML = `<div class="stack">${S.mine.map((c, i) => `<div class="sheet"><div class="done">${gift(hue(c.name))}<div><h2>${esc(c.name)}'s card is in</h2><p class="lede">Wrapped up and under the tree. Everyone's cards open together at noon on Boxing Day.</p></div></div>
-      ${i ? "" : `<p style="margin-top:18px"><button class="btn" id="another" type="button">Fill in a card for someone else</button></p>`}${sealed(c)}</div>`).join("")}<div class="sheet">${pull()}</div></div>`;
+  if (S.mine.length && !S.another && !S.draft.edit) {
+    el.innerHTML = `<div class="stack">${S.mine.map((c, i) => { const out = QS.filter((q) => isOut(q, c.picks[q.n]));
+      return `<div class="sheet"><div class="done">${gift(hue(c.name))}<div><h2>${esc(c.name)}'s card is in</h2><p class="lede">${S.saved === slug(c.name) ? "<b>Your changes are saved.</b> " : ""}You can change it here until noon on Boxing Day. Then everyone's cards open together.</p></div></div>
+      ${out.length ? `<p class="err">${out.map((q) => `${esc(said(q, c.picks[q.n]))} isn't running in the ${esc(q.name)}.`).join(" ")} Change your pick, or you get the starting-price favourite.</p>` : ""}
+      <p class="acts2"><button class="btn" data-edit="${esc(slug(c.name))}" type="button">Change my picks</button>${i ? "" : `<button class="btn alt" id="another" type="button">Fill in a card for someone else</button>`}</p>${sealed(c)}</div>`; }).join("")}<div class="sheet">${pull()}</div></div>`;
     wirePull(el);
-    $("another").onclick = () => { S.another = true; S.draft = blank(); drawCard(); scrollTo(0, 0); };
+    $("another").onclick = () => { S.another = true; S.saved = null; drawCard(); scrollTo(0, 0); };
+    el.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => { const c = mineOf(b.dataset.edit); S.saved = null; S.draft = { name: c.name, picks: { ...c.picks }, v: 2, edit: b.dataset.edit }; drawCard(); scrollTo(0, $("tabs").offsetTop); }));
     return;
   }
   const rnd = (r) => `<div class="rnd r${r}" style="--o:${r}"><header><h2>${ROUNDS[r - 1].name}</h2><p>${ROUNDS[r - 1].note}</p>${gift([4, 3, 0, 2, 5][r - 1])}</header>${
      QS.filter((q) => q.round === r).map(ask).join("")}</div>`;
-  el.innerHTML = `<form id="form" novalidate><div class="sheet"><h2>Fill in your card</h2>
-    <p class="lede">20 picks, ${MAX} points. Your card stays wrapped until noon on Boxing Day, and it can't be changed once it's in.</p>
-    <div class="who"><label>Your name<input class="txt" id="name" maxlength="20" autocomplete="given-name" value="${esc(S.draft.name)}"></label>
+  el.innerHTML = `<form id="form" novalidate><div class="sheet">${S.draft.edit ? `<h2>Change ${esc(S.draft.name)}'s picks</h2><p class="lede">The card you sent still counts until you save a new one. You can change it as often as you like until noon on Boxing Day.</p>`
+    : `<h2>Fill in your card</h2><p class="lede">20 picks, ${MAX} points. Your card stays wrapped until noon on Boxing Day. Until then you can change it on the phone or computer you enter on.</p>`}
+    ${S.mine.length ? `<p class="acts2"><button class="btn alt" id="keep" type="button">${S.draft.edit ? "Keep my card as it is" : "Back to my card"}</button></p>` : ""}
+    <div class="who">${S.draft.edit ? "" : `<label>Your name<input class="txt" id="name" maxlength="20" autocomplete="given-name" value="${esc(S.draft.name)}"></label>`}
     ${S.code ? "" : `<label>Family code<input class="txt" id="code" maxlength="30" autocapitalize="off" autocomplete="off" spellcheck="false"></label>`}</div></div>
     <div class="coupon"><div class="col">${rnd(1)}${rnd(3)}${rnd(4)}${rnd(5)}</div><div class="col">${rnd(2)}</div></div>
     <div class="bar"><span id="count"></span><div class="cane" aria-hidden="true"><i id="prog"></i></div><button class="btn" id="go" type="submit">Check and submit</button></div></form>`;
   const form = $("form");
+  if ($("keep")) $("keep").onclick = () => { S.another = false; endEdit(); say(""); drawCard(); scrollTo(0, 0); };
   form.addEventListener("input", (e) => {
     const t = e.target, m = t.name?.match(/^q(\d+)$/);
     if (t.id === "name") S.draft.name = t.value;
@@ -87,54 +94,66 @@ function drawCard() {
       else S.draft.picks[q.n] = t.value;
       $("f" + q.n).classList.remove("miss");
     }
-    mem.set("draft", S.draft); say(""); count();
+    saveDraft(); say(""); count();
   });
   form.addEventListener("submit", (e) => { e.preventDefault(); review(); });
   count();
 }
+const endEdit = () => { S.draft = mem.get("draft", blank()); };
 function count() {
   if (!$("count")) return;
   const n = needed().length, early = now() < T.opens;
   $("count").textContent = early ? "Submitting opens Wed 11:00" : `${n - missing().length} of ${n} picked`;
   $("prog").style.width = `${(100 * (n - missing().length)) / n}%`;
-  $("go").disabled = early; $("go").textContent = early ? "Draft saved" : "Check and submit";
+  $("go").disabled = early; $("go").textContent = early ? "Draft saved" : S.draft.edit ? "Check and save" : "Check and submit";
 }
 const hue = (n) => [...slug(n)].reduce((t, c) => t + c.charCodeAt(0), 0); // same present for the same name
 const pull = () => `<div class="pull">${cracker}<button class="btn alt" type="button">Pull a cracker</button><div class="joke" role="status"></div></div>`;
 let jk = Math.floor(Math.random() * JOKES.length);
 function wirePull(el) { const b = el.querySelector(".pull .btn"); if (b) b.onclick = () => { const [q, a] = JOKES[jk++ % JOKES.length]; el.querySelector(".joke").innerHTML = `<b>${esc(q)}</b>${esc(a)}`; b.textContent = "Pull another"; confetti(); }; }
-const sealed = (c) => `<ul class="slip two">${QS.map((q) => `<li><span class="w">${esc(brief(q))}</span><span class="p">${esc(said(q, c.picks[q.n]))}${isOut(q, c.picks[q.n]) ? "<small>Non-runner. You get the starting-price favourite</small>" : ""}</span></li>`).join("")}</ul>`;
+const sealed = (c, was) => `<ul class="slip two">${QS.map((q) => `<li><span class="w">${esc(brief(q))}</span><span class="p">${esc(said(q, c.picks[q.n]))}${isOut(q, c.picks[q.n]) ? "<small>Non-runner. You get the starting-price favourite</small>" : ""}${was && was[q.n] !== c.picks[q.n] ? `<small class="was">Changed from ${esc(said(q, was[q.n]))}</small>` : ""}</span></li>`).join("")}</ul>`;
 
 function review() {
-  const name = S.draft.name.trim().replace(/\s+/g, " "), code = S.code || $("code").value.trim(), miss = missing(), p = S.draft.picks;
+  const name = S.draft.name.trim().replace(/\s+/g, " "), code = S.code || $("code").value.trim(), miss = missing(), p = S.draft.picks, old = S.draft.edit && mineOf(S.draft.edit);
   const bad = (id, msg) => { say(msg); const e = $(id); e.scrollIntoView({ block: "center" }); (e.matches("input") ? e : e.querySelector("input"))?.focus({ preventScroll: true }); };
   document.querySelectorAll(".miss").forEach((x) => x.classList.remove("miss"));
   if (!name) return bad("name", "Add your name first.");
-  if (S.names?.some((x) => x.id === slug(name))) return bad("name", `There is already a card for ${name}. Use a different name.`);
+  const lost = () => { const l = mem.get("pending", null); return !old && l && slug(l.name) === slug(name) ? l : null; }; // an earlier send whose answer never came back
+  if (!old && !lost() && S.names?.some((x) => x.id === slug(name))) return bad("name", `There is already a card for ${name}. Use a different name.`);
   if (!code) return bad("code", "Add the family code. It is in the message the link came in.");
   if (miss.length) { miss.forEach((q) => $("f" + q.n).classList.add("miss")); return bad("f" + miss[0].n, `${plural(miss.length, "pick")} still to make.`); }
   if (!Number.isInteger(p[19]) || p[19] < 0 || p[19] > 70) return bad("q19", "Total goals needs a whole number.");
   if (!(p[20] >= 0 && p[20] <= 99)) return bad("q20", "The margin needs a number of lengths, such as 2.5.");
   say("");
   const picks = Object.fromEntries(needed().map((q) => [q.n, p[q.n]])), d = $("review");
-  d.innerHTML = `<h2 id="rv-h">${esc(name)}'s card</h2><p class="lede">Once it is in, it can't be changed.</p>${sealed({ picks })}<p class="err" id="rv-e" role="alert"></p>
-    <div class="acts"><button class="btn" id="send" type="button">Submit my card</button><button class="btn alt" id="back" type="button">Go back</button></div>`;
+  if (old && QS.every((q) => old.picks[q.n] === picks[q.n])) return say("You haven't changed anything yet.");
+  const go = old ? "Save my changes" : "Submit my card";
+  d.innerHTML = `<h2 id="rv-h">${esc(name)}'s ${old ? "new picks" : "card"}</h2><p class="lede">${old ? "This replaces the card you sent before." : "You can still change it here until noon on Boxing Day."}</p>${sealed({ picks }, old?.picks)}<p class="err" id="rv-e" role="alert"></p>
+    <div class="acts"><button class="btn" id="send" type="button">${go}</button><button class="btn alt" id="back" type="button">Go back</button></div>`;
   $("back").onclick = () => d.close();
+  // Each change must quote the picks the card holds now. If an earlier answer was lost, that could be either version.
+  const change = async (versions) => { for (let i = 0; ; i++) try { return await S.store.edit(name, picks, code, versions[i]); } catch (e) { if (e.why !== "refused" || i === versions.length - 1) throw e; } };
   $("send").onclick = async () => {
-    const b = $("send"); b.disabled = true; b.textContent = "Submitting"; $("rv-e").textContent = "";
+    const b = $("send"); b.disabled = true; b.textContent = old ? "Saving" : "Submitting"; $("rv-e").textContent = "";
     try {
       if (!S.store) throw Object.assign(new Error("offline"), { why: "network" });
-      await S.store.submit(name, picks, code);
-      S.code = code; mem.set("code", code); S.mine.unshift({ name, picks }); mem.set("mine", S.mine);
-      S.draft = blank(); mem.set("draft", S.draft); S.another = false;
+      if (old) { await change([old.picks, ...(old.maybe || [])]); old.picks = picks; delete old.maybe; }
+      else {
+        try { await S.store.submit(name, picks, code); } catch (e) { const l = lost(); if (e.why !== "taken" || !l) throw e; await change([l.picks]); }
+        S.mine.unshift({ name, picks }); mem.set("pending", null); mem.set("draft", blank());
+      }
+      S.code = code; mem.set("code", code); mem.set("mine", S.mine);
+      S.saved = old ? slug(name) : null; S.another = false; endEdit();
       d.close(); drawCard(); scrollTo(0, 0); confetti(); loadNames();
     } catch (e) {
+      if (e.why === "network") { if (old) { old.maybe = [picks, ...(old.maybe || [])].slice(0, 4); mem.set("mine", S.mine); } else if (!lost()) mem.set("pending", { name, picks }); }
       $("rv-e").textContent = e.why === "taken" ? `There is already a card for ${name}. Go back and use a different name.`
-        : e.why === "network" ? "No connection, so your card is not in yet. Your picks are saved on this phone. Try again."
-        : now() >= T.closes ? "Cards closed at noon, so this one was not accepted."
+        : e.why === "network" ? (old ? "No connection, so your changes may not be saved yet. Try again." : "No connection, so your card may not be in yet. Your picks are saved here. Try again.")
+        : now() >= T.closes ? (old ? "Cards closed at noon, so this change wasn't saved. The card you sent before still stands." : "Cards closed at noon, so this one was not accepted.")
+        : old ? "That change wasn't accepted. The card you sent before still stands. Reload the page and try again."
         : "Not accepted. The family code is probably wrong: check the message the link came in.";
-      if (e.why === "refused") { S.code = ""; mem.set("code", ""); const n = S.draft.name; drawCard(); S.draft.name = n; }
-      b.disabled = false; b.textContent = "Submit my card";
+      if (e.why === "refused" && !old) { S.code = ""; mem.set("code", ""); const n = S.draft.name; drawCard(); S.draft.name = n; }
+      b.disabled = false; b.textContent = go;
     }
   };
   d.showModal();
@@ -212,7 +231,7 @@ function tick() {
   const span = h >= 48 ? `${Math.floor(h / 24)} days` : h ? `${plural(h, "hour")} ${m} min` : `${m + 1} min`;
   $("clock").textContent = left > 0 ? `Cards close in ${span}` : now() < T.end ? "Scores update by themselves" : "Full time";
   const key = `${phase()}|${now() < T.opens}`;
-  if (S.key && S.key !== key) { S.key = key; drawCard(); draw(); route(); if (phase() === "post") loadCards(); }
+  if (S.key && S.key !== key) { S.key = key; if (phase() === "post" && S.draft.edit) { endEdit(); $("review").close(); } drawCard(); draw(); route(); if (phase() === "post") loadCards(); }
   S.key = key;
 }
 let sig = {};
@@ -223,7 +242,7 @@ function draw() {
     const r = S.live.races?.[q.n], s = r && JSON.stringify([r.runners.map((h) => [h.id, h.no, h.jockey, h.price]), r.gone]);
     if (s === sig[q.n] || !$("r" + q.n)) continue;
     sig[q.n] = s; const p = S.draft.picks[q.n], was = isOut(q, p) && horse(q.n, p);
-    if (was) { delete S.draft.picks[q.n]; mem.set("draft", S.draft); say(`${was.name} is out of the ${q.name}. Pick another horse.`); }
+    if (was) { delete S.draft.picks[q.n]; saveDraft(); say(`${was.name} is out of the ${q.name}. Pick another horse.`); }
     $("r" + q.n).innerHTML = raceBody(q); count();
   }
   $("fresh").textContent = S.live.updated ? `Runners and racing results last changed ${fmt({ weekday: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(S.live.updated))}. ${S.fresh ? "" : "Can't reach the scores right now, so these may be out of date."}` : "";

@@ -1,16 +1,21 @@
     // ---- Boxing Day Challenge 2026 (spanalytics.xyz/boxing-day) ----
-    // One card per name, all 20 picks, no edits, no deletes. Cards close at noon
-    // on 26 Dec by the server's clock. Nobody can read a card through the site
-    // before then.
+    // One card per name, all 20 picks, no deletes. Until noon on 26 Dec, by the
+    // server's clock, a card can be changed only by someone who sends the 20
+    // picks it holds now ('was'), which only the device that entered it has.
+    // Nobody can read a card through the site before noon.
     function bdOpen() { return request.time < timestamp.date(2026, 12, 26) + duration.value(12, 'h'); }
     function bdName(n) { return n is string && n.size() >= 1 && n.size() <= 20; }
     function bdHorse(h) { return h is string && h.matches('[0-9]{1,9}'); }
     function bdCricket(d) {
       return d.q12 in ['AUS', 'NZL'] && d.q13 in ['Y', 'N'] && d.q14 in ['Y', 'N'];
     }
+    function bdPicks(d) {
+      return [d.q1, d.q2, d.q3, d.q4, d.q5, d.q6, d.q7, d.q8, d.q9, d.q10,
+              d.q11, d.q12, d.q13, d.q14, d.q15, d.q16, d.q17, d.q18, d.q19, d.q20];
+    }
     function bdCard(d) {
       return d.keys().hasOnly(['name', 'code', 'at', 'q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'q9', 'q10',
-                               'q11', 'q12', 'q13', 'q14', 'q15', 'q16', 'q17', 'q18', 'q19', 'q20'])
+                               'q11', 'q12', 'q13', 'q14', 'q15', 'q16', 'q17', 'q18', 'q19', 'q20', 'was'])
         && bdName(d.name) && d.at == request.time && d.code == 'FAMILY-CODE'
         && d.q1 in ['H', 'D', 'A'] && d.q2 in ['H', 'D', 'A'] && d.q3 in ['H', 'D', 'A'] && d.q4 in ['H', 'D', 'A']
         && d.q5 in ['H', 'D', 'A'] && d.q6 in ['H', 'D', 'A'] && d.q7 in ['H', 'D', 'A']
@@ -30,6 +35,10 @@
     match /bd26_cards/{id} {
       allow read: if !bdOpen();
       allow create: if bdOpen() && id.matches('[a-z0-9-]{1,40}') && bdCard(request.resource.data)
+        && !('was' in request.resource.data)
         && getAfter(/databases/$(database)/documents/bd26_names/$(id)).data.name == request.resource.data.name;
-      allow update, delete: if false;
+      allow update: if bdOpen() && bdCard(request.resource.data)
+        && request.resource.data.name == resource.data.name
+        && request.resource.data.was == bdPicks(resource.data);
+      allow delete: if false;
     }
