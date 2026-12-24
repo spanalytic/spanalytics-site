@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Merry Christmas Fairy</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0e4536">
+<meta property="og:title" content="Merry Christmas Fairy">
+<meta property="og:description" content="There’s something hidden in here for you.">
+<style>
+html,body{height:100%;margin:0}
+body{background:radial-gradient(120% 70% at 50% 30%,#17604b,#0e4536 45%,#072a21);color:#fff7e3;font:18px/1.5 system-ui,sans-serif;display:grid;place-content:center;justify-items:center;text-align:center;padding:0 24px;box-sizing:border-box}
+#bar{width:200px;height:12px;border-radius:9px;background:#0006;overflow:hidden;margin-top:16px}
+#bar i{display:block;height:100%;width:4%;background:#d3e63a;border-radius:9px;transition:width .2s}
+</style>
+</head>
+<body>
+<p id="m">Untangling the lights…</p><div id="bar"><i></i></div>
+<!-- game.bin is encrypted. The code that opens it is the part of the link after the #, which is never sent to the server. -->
+<script>
+(async()=>{
+  const m=document.getElementById('m'),bar=document.getElementById('bar'),say=t=>{m.textContent=t;bar.hidden=true;bar.style.display='none'};
+  if(location.protocol==='http:'&&!/^(localhost|127\.)/.test(location.hostname)){location.protocol='https:';return}
+  const code=decodeURIComponent(location.hash.slice(1)).trim().toLowerCase();
+  addEventListener('hashchange',()=>location.reload(),{once:true});
+  if(!code)return say('This present needs its full link. Ask Thomas for it.');
+  let buf;
+  try{
+    const r=await fetch('game.bin');if(!r.ok)throw 0;const total=+r.headers.get('content-length')||2.5e6,rd=r.body.getReader(),parts=[];let n=0;
+    for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;bar.firstChild.style.width=Math.min(100,n/total*100)+'%'}
+    buf=new Uint8Array(await new Blob(parts).arrayBuffer());
+  }catch{return say('That didn’t load. Check your signal and refresh the page.')}
+  try{
+    const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveKey']);
+    const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:buf.slice(0,16),iterations:250000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['decrypt']);
+    const html=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(16,28)},key,buf.slice(28)));
+    document.open();document.write(html);document.close();
+  }catch{say('This present needs its full link. Ask Thomas for it.')}
+})();
+</script>
+</body>
+</html>
