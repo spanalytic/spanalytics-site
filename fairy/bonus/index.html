@@ -27,7 +27,7 @@ body{background:radial-gradient(120% 70% at 50% 30%,#ea3158,#c4123a 42%,#7d0a29)
   if(!code)return say('This needs its full link. Ask Thomas for it.');
   let buf;
   try{
-    const r=await fetch('game.bin');if(!r.ok)throw 0;const total=+r.headers.get('content-length')||2.5e6,rd=r.body.getReader(),parts=[];let n=0;
+    const r=await fetch('game.bin?v=92248d88');if(!r.ok)throw 0;const total=+r.headers.get('content-length')||2.5e6,rd=r.body.getReader(),parts=[];let n=0;
     for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;bar.firstChild.style.width=Math.min(100,n/total*100)+'%'}
     buf=new Uint8Array(await new Blob(parts).arrayBuffer());
   }catch{return say('That didn’t load. Check your signal and refresh the page.')}
