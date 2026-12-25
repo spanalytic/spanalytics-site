@@ -2,7 +2,7 @@
 //   node tools/update.mjs <live.json>      refresh in place
 //   node tools/update.mjs --plan           seconds until the next refresh, or "stop"
 import { readFile, writeFile } from "node:fs/promises";
-import { QS, T, fetchGames, readCricket, readRace, CRICKET_URL } from "../engine.js";
+import { QS, T, fetchGames, mergeGames, readCricket, readRace, CRICKET_URL } from "../engine.js";
 
 const now = Date.now(), at = (s) => Date.parse(s);
 if (process.argv[2] === "--plan") {
@@ -26,7 +26,7 @@ const prev = await json(file).catch(() => ({}));
 const live = { games: { ...prev.games }, races: { ...prev.races }, cricket: prev.cricket || { s: "pre" } };
 const problems = [];
 
-Object.assign(live.games, await fetchGames((u) => get(u, "json")));
+live.games = mergeGames(live.games, await fetchGames((u) => get(u, "json")));
 if (live.cricket.s !== "final" && now > at("2026-12-26T07:00Z")) // from the close of day one
   try { live.cricket = readCricket(await get(CRICKET_URL, "json"), live.cricket); if (live.cricket.s === "pre" && now > at("2026-12-27T08:30Z")) live.cricket.s = "void"; /* washed out */ } catch (e) { problems.push(e.message); }
 
@@ -52,5 +52,5 @@ live.updated = same ? prev.updated : new Date(now).toISOString();
 live.checked = new Date(now).toISOString();
 await writeFile(file, JSON.stringify(live));
 for (const p of problems) console.log("::warning::" + p);
-console.log(same ? "no change" : "changed", Object.entries(live.races).map(([n, r]) => `Q${n} ${r.s} ${r.runners.length} runners, ${r.gone.length} out`).join(" | "), "| cricket", live.cricket.s);
+console.log(same ? "no change" : "changed", `odds for ${Object.values(live.games).filter((g) => g.odds).length} of 11 games |`, Object.entries(live.races).map(([n, r]) => `Q${n} ${r.s} ${r.runners.length} runners, ${r.gone.length} out`).join(" | "), "| cricket", live.cricket.s);
 if (problems.length && !Object.keys(live.races).length) process.exit(1);

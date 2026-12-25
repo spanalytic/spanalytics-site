@@ -1,4 +1,4 @@
-import { T, QS, Q, ROUNDS, MAX, settle, table, spFavourite, fetchGames, readCricket, CRICKET_URL } from "./engine.js";
+import { T, QS, Q, ROUNDS, MAX, settle, table, spFavourite, fetchGames, mergeGames, readCricket, CRICKET_URL } from "./engine.js";
 import { openStore, slug } from "./store.js";
 import { gift, crown, tree, cracker, JOKES, confetti } from "./art.js";
 
@@ -35,6 +35,7 @@ function said(q, v, short) {
   if (q.type === "cr") return q.opts.find((o) => o[0] === v)?.[1];
   return q.type === "margin" && !short ? `${v} ${Number(v) === 1 ? "length" : "lengths"}` : q.type === "goals" && !short ? plural(v, "goal") : String(v);
 }
+const price = (q, v) => (q.type === "race" ? S.live.races?.[q.n]?.runners.find((h) => h.id === String(v))?.price : S.live.games?.[q.n]?.odds?.[v]) || "";
 const isOut = (q, v) => q.type === "race" && v && S.live.races?.[q.n] && !S.live.races[q.n].runners.some((h) => h.id === String(v));
 
 // ---------- the card ----------
@@ -46,10 +47,11 @@ function raceBody(q) {
     ${r.gone.length ? `<p class="gone">Out: ${r.gone.map((h) => `<s>${esc(h.name)}</s>`).join(", ")}</p>` : ""}`;
 }
 function ask(q) {
-  const v = S.draft.picks[q.n], at = `<small>${when(q)}${q.sport ? ", " + q.sport : ""}</small>`;
-  const box = (val, label, aria) => `<label class="box"><input type="radio" name="q${q.n}" value="${val}" aria-label="${esc(aria || label)}"${v === val ? " checked" : ""}><span aria-hidden="true">${esc(label)}</span></label>`;
-  if (q.type === "fb") return `<fieldset id="f${q.n}"><legend><span class="qt">${q.home}<br>${q.away}${at}</span></legend><div class="boxes">${box("H", "H", q.home + " win")}${box("D", "D", "Draw")}${box("A", "A", q.away + " win")}</div></fieldset>`;
-  if (q.type === "us") return `<fieldset id="f${q.n}" class="wide"><legend><span class="qt">${at}</span></legend><div class="boxes">${box(...q.away)}${box(...q.home)}</div></fieldset>`;
+  const v = S.draft.picks[q.n], at = `<small>${when(q)}${q.sport ? ", " + q.sport : ""}${q.type === "fb" || q.type === "us" ? `<span data-w="${q.n}"></span>` : ""}</small>`;
+  const odd = (val) => `<small class="od" data-o="${q.n}|${val}">${esc(price(q, val))}</small>`;
+  const box = (val, label, aria, more = "") => `<label class="box"><input type="radio" name="q${q.n}" value="${val}" aria-label="${esc(aria || label)}"${v === val ? " checked" : ""}><span aria-hidden="true">${esc(label)}${more}</span></label>`;
+  if (q.type === "fb") return `<fieldset id="f${q.n}"><legend><span class="qt">${q.home}<br>${q.away}${at}</span></legend><div class="boxes">${[["H", q.home + " win"], ["D", "Draw"], ["A", q.away + " win"]].map(([k, say]) => `<span class="opt">${box(k, k, say)}${odd(k)}</span>`).join("")}</div></fieldset>`;
+  if (q.type === "us") return `<fieldset id="f${q.n}" class="wide"><legend><span class="qt">${at}</span></legend><div class="boxes">${[q.away, q.home].map(([k, name]) => box(k, name, name, odd(k))).join("")}</div></fieldset>`;
   if (q.type === "cr") return `<fieldset id="f${q.n}" class="wide"><legend><span class="qt">${q.text}</span></legend><div class="boxes">${q.opts.map((o) => box(...o)).join("")}</div></fieldset>`;
   if (q.type === "race") return `<fieldset id="f${q.n}" class="race"><legend><span class="qt">${esc(q.name)}${at}</span></legend><div id="r${q.n}">${raceBody(q)}</div></fieldset>`;
   return `<fieldset id="f${q.n}"><legend><label class="qt" for="q${q.n}">${q.text}<small>${q.type === "goals" ? "A whole number" : "For example 2.5. Official margins go in quarters"}</small></label></legend>
@@ -78,6 +80,7 @@ function drawCard() {
      QS.filter((q) => q.round === r).map(ask).join("")}</div>`;
   el.innerHTML = `<form id="form" novalidate><div class="sheet">${S.draft.edit ? `<h2>Change ${esc(S.draft.name)}'s picks</h2><p class="lede">The card you sent still counts until you save a new one. You can change it as often as you like until noon on Boxing Day.</p>`
     : `<h2>Fill in your card</h2><p class="lede">20 picks, ${MAX} points. Your card stays wrapped until noon on Boxing Day. Until then you can change it on the phone or computer you enter on.</p>`}
+    <p class="tip">Odds are just a guide and don't change the points. There are none for the cricket or bonus questions.</p>
     ${S.mine.length ? `<p class="acts2"><button class="btn alt" id="keep" type="button">${S.draft.edit ? "Keep my card as it is" : "Back to my card"}</button></p>` : ""}
     <div class="who">${S.draft.edit ? "" : `<label>Your name<input class="txt" id="name" maxlength="20" autocomplete="given-name" value="${esc(S.draft.name)}"></label>`}
     ${S.code ? "" : `<label>Family code<input class="txt" id="code" maxlength="30" autocapitalize="off" autocomplete="off" spellcheck="false"></label>`}</div></div>
@@ -111,7 +114,7 @@ const hue = (n) => [...slug(n)].reduce((t, c) => t + c.charCodeAt(0), 0); // sam
 const pull = () => `<div class="pull">${cracker}<button class="btn alt" type="button">Pull a cracker</button><div class="joke" role="status"></div></div>`;
 let jk = Math.floor(Math.random() * JOKES.length);
 function wirePull(el) { const b = el.querySelector(".pull .btn"); if (b) b.onclick = () => { const [q, a] = JOKES[jk++ % JOKES.length]; el.querySelector(".joke").innerHTML = `<b>${esc(q)}</b>${esc(a)}`; b.textContent = "Pull another"; confetti(); }; }
-const sealed = (c, was) => `<ul class="slip two">${QS.map((q) => `<li><span class="w">${esc(brief(q))}</span><span class="p">${esc(said(q, c.picks[q.n]))}${isOut(q, c.picks[q.n]) ? "<small>Non-runner. You get the starting-price favourite</small>" : ""}${was && was[q.n] !== c.picks[q.n] ? `<small class="was">Changed from ${esc(said(q, was[q.n]))}</small>` : ""}</span></li>`).join("")}</ul>`;
+const sealed = (c, was) => `<ul class="slip two">${QS.map((q) => `<li><span class="w">${esc(brief(q))}</span><span class="p">${esc(said(q, c.picks[q.n]))}${price(q, c.picks[q.n]) ? ` <span class="od">${esc(price(q, c.picks[q.n]))}</span>` : ""}${isOut(q, c.picks[q.n]) ? "<small>Non-runner. You get the starting-price favourite</small>" : ""}${was && was[q.n] !== c.picks[q.n] ? `<small class="was">Changed from ${esc(said(q, was[q.n]))}</small>` : ""}</span></li>`).join("")}</ul>`;
 
 function review() {
   const name = S.draft.name.trim().replace(/\s+/g, " "), code = S.code || $("code").value.trim(), miss = missing(), p = S.draft.picks, old = S.draft.edit && mineOf(S.draft.edit);
@@ -245,7 +248,9 @@ function draw() {
     if (was) { delete S.draft.picks[q.n]; saveDraft(); say(`${was.name} is out of the ${q.name}. Pick another horse.`); }
     $("r" + q.n).innerHTML = raceBody(q); count();
   }
-  $("fresh").textContent = S.live.updated ? `Runners and racing results last changed ${fmt({ weekday: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(S.live.updated))}. ${S.fresh ? "" : "Can't reach the scores right now, so these may be out of date."}` : "";
+  document.querySelectorAll("[data-o]").forEach((e) => { const [n, v] = e.dataset.o.split("|"), p = price(Q[n], v); if (e.textContent !== p) e.textContent = p; });
+  document.querySelectorAll("[data-w]").forEach((e) => { e.textContent = S.live.games?.[e.dataset.w]?.odds ? "" : ", odds not out yet"; });
+  $("fresh").textContent = S.live.updated ? `Runners, odds and results last changed ${fmt({ weekday: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(S.live.updated))}. ${S.fresh ? "" : "Can't reach the scores right now, so these may be out of date."}` : "";
 }
 
 // ---------- data ----------
@@ -258,7 +263,7 @@ async function loadLive() {
   const L = base || S.live;
   if (now() > T.closes - 6e5 && now() < T.end) { // straight from the source, so scores are seconds old
     const [games, cr] = await Promise.all([fetchGames(get), L.cricket?.s === "final" || now() < T.cricket ? null : get(CRICKET_URL).then((j) => readCricket(j, L.cricket)).catch(() => null)]);
-    L.games = { ...L.games, ...games }; if (cr) L.cricket = cr;
+    L.games = mergeGames(L.games, games); if (cr) L.cricket = cr;
   }
   S.live = L; draw();
 }

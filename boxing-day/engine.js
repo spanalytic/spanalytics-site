@@ -49,6 +49,31 @@ export const MAX = QS.reduce((s, q) => s + q.max, 0); // 70
 
 const VOID = /POSTPONED|CANCEL|ABANDON|FORFEIT/;
 
+// The prices bookmakers use, so a converted price reads like a normal one.
+const LADDER = "1/50 1/33 1/25 1/20 1/16 1/12 1/10 1/8 1/7 1/6 1/5 2/9 1/4 2/7 3/10 1/3 4/11 2/5 4/9 1/2 8/15 4/7 8/13 4/6 8/11 4/5 5/6 10/11 Evens 11/10 6/5 5/4 11/8 6/4 13/8 7/4 15/8 2/1 9/4 5/2 11/4 3/1 10/3 7/2 4/1 9/2 5/1 11/2 6/1 13/2 7/1 15/2 8/1 17/2 9/1 10/1 11/1 12/1 14/1 16/1 20/1 25/1 33/1 40/1 50/1 66/1 100/1"
+  .split(" ").map((f) => { const [a, b] = f === "Evens" ? [1, 1] : f.split("/"); return [f, b / (+a + +b)]; });
+/** American odds (+120, -115, "EVEN") -> the nearest usual fraction, or null */
+export function fraction(us) {
+  const n = /^even/i.test(us) ? 100 : Number(us);
+  if (!n || Math.abs(n) < 100) return null;
+  const p = n > 0 ? 100 / (n + 100) : -n / (100 - n);
+  return LADDER.reduce((a, b) => (Math.abs(b[1] - p) < Math.abs(a[1] - p) ? b : a))[0];
+}
+/** Match odds from an ESPN event -> {pick: "6/5"} or undefined when they aren't all there */
+function readOdds(c, q) {
+  const o = (c.odds || []).find((x) => x?.moneyline || x?.homeTeamOdds?.moneyLine); if (!o) return;
+  const get = (k) => fraction(o.moneyline?.[k]?.close?.odds ?? (k === "draw" ? o.drawOdds : o[`${k}TeamOdds`])?.moneyLine);
+  const [h, d, a] = [get("home"), q.type === "fb" ? fraction(o.drawOdds?.moneyLine) || get("draw") : "-", get("away")];
+  if (!h || !d || !a) return;
+  return q.type === "fb" ? { H: h, D: d, A: a } : { [q.home[0]]: h, [q.away[0]]: a };
+}
+/** Newer games over older ones. Odds stay as they were at the start, since in-play prices are not taken. */
+export const mergeGames = (old = {}, neu = {}) => {
+  const out = { ...old };
+  for (const n in neu) out[n] = { ...neu[n], ...(neu[n].odds || !old[n]?.odds ? {} : { odds: old[n].odds }) };
+  return out;
+};
+
 /** One ESPN scoreboard event -> {s, hs, as, clock, win}. `win` is "home" | "away" | null. */
 export function readGame(ev, q) {
   const c = ev.competitions[0], st = (c.status || ev.status), name = st.type.name;
@@ -56,7 +81,7 @@ export function readGame(ev, q) {
   const g = { hs: Number(side("home").score ?? 0), as: Number(side("away").score ?? 0), clock: st.type.shortDetail || "" };
   const moved = Math.abs(Date.parse(ev.date) - Date.parse(q.at)) > 12 * 3600e3;
   if (VOID.test(name) || moved) return { ...g, s: "void" };
-  if (st.type.state === "pre") return { ...g, s: "pre" };
+  if (st.type.state === "pre") { const odds = readOdds(c, q); return { ...g, s: "pre", ...(odds && { odds }) }; }
   if (q.type === "us") g.win = side("home").winner ? "home" : side("away").winner ? "away" : null;
   if (st.type.state === "post" && st.type.completed) return { ...g, s: q.type === "us" && !g.win && g.hs === g.as ? "live" : "final" };
   return { ...g, s: "live" };

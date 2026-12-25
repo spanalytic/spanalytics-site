@@ -57,6 +57,7 @@ legend{display:contents}.qt{font-weight:900;line-height:1.3}.qt small{display:bl
 .box:has(:focus-visible),.horse:has(:focus-visible){outline:4px solid var(--ink);outline-offset:3px}
 .box:has(:checked),.horse:has(:checked) .no{background:radial-gradient(circle at 27% 21%,#fffa 0 7%,#0000 8%),var(--c);color:var(--on);animation:pop .35s}
 @keyframes pop{40%{scale:1.16;rotate:-9deg}70%{rotate:6deg}}
+.opt{display:grid;justify-items:center;gap:4px}.od{font-size:14px;font-weight:700;color:var(--soft);line-height:1.2;white-space:nowrap}.opt .od{min-height:1.2em}.wide .box .od{display:block}.box:has(:checked) .od{color:inherit}.tip{margin-top:12px;color:var(--soft);font-weight:700;font-size:15px}
 .wide{grid-template-columns:minmax(0,1fr)}.wide .boxes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .wide .box{width:auto;height:auto;min-height:54px;padding:6px 10px;border-radius:18px}.wide .box::before{display:none}.wide .box:has(:checked){background:var(--c);animation:none}
 .race{grid-template-columns:minmax(0,1fr)}
