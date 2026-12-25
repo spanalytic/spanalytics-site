@@ -17,7 +17,8 @@ non-runners and racing results come from Sporting Life through the GitHub Action
 from noon to 17:00 on Boxing Day (GitHub caches the file for up to 5 minutes).
 
 Match odds come from the ESPN feed (DraftKings), converted to the nearest usual fraction, and stop updating at kick-off.
-Racing prices come from Sporting Life. Odds never affect the scoring.
+NBA games
+that feed hasn't priced use Polymarket until it has. Racing prices come from Sporting Life. Odds never affect the scoring.
 
 ## Hiding and locking
 Firestore's own clock enforces it: cards close at 12:00 on

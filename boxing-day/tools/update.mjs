@@ -2,7 +2,7 @@
 //   node tools/update.mjs <live.json>      refresh in place
 //   node tools/update.mjs --plan           seconds until the next refresh, or "stop"
 import { readFile, writeFile } from "node:fs/promises";
-import { QS, T, fetchGames, mergeGames, readCricket, readRace, CRICKET_URL } from "../engine.js";
+import { QS, T, fetchGames, mergeGames, marketUrl, readMarket, readCricket, readRace, CRICKET_URL } from "../engine.js";
 
 const now = Date.now(), at = (s) => Date.parse(s);
 if (process.argv[2] === "--plan") {
@@ -27,6 +27,10 @@ const live = { games: { ...prev.games }, races: { ...prev.races }, cricket: prev
 const problems = [];
 
 live.games = mergeGames(live.games, await fetchGames((u) => get(u, "json")));
+for (const q of QS.filter((x) => x.sport === "NBA")) { // Polymarket prices, only until the bookmaker feed has its own
+  const g = live.games[q.n];
+  if (g?.s === "pre" && (!g.odds || g.src === "pm")) try { const odds = readMarket(await get(marketUrl(q), "json"), q); if (odds) live.games[q.n] = { ...g, odds, src: "pm" }; } catch (e) { problems.push(e.message); }
+}
 if (live.cricket.s !== "final" && now > at("2026-12-26T07:00Z")) // from the close of day one
   try { live.cricket = readCricket(await get(CRICKET_URL, "json"), live.cricket); if (live.cricket.s === "pre" && now > at("2026-12-27T08:30Z")) live.cricket.s = "void"; /* washed out */ } catch (e) { problems.push(e.message); }
 

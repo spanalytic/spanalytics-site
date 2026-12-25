@@ -249,7 +249,7 @@ function draw() {
     $("r" + q.n).innerHTML = raceBody(q); count();
   }
   document.querySelectorAll("[data-o]").forEach((e) => { const [n, v] = e.dataset.o.split("|"), p = price(Q[n], v); if (e.textContent !== p) e.textContent = p; });
-  document.querySelectorAll("[data-w]").forEach((e) => { e.textContent = S.live.games?.[e.dataset.w]?.odds ? "" : ", odds not out yet"; });
+  document.querySelectorAll("[data-w]").forEach((e) => { const g = S.live.games?.[e.dataset.w]; e.textContent = !g?.odds ? ", odds not out yet" : g.src === "pm" ? ", Polymarket price" : ""; });
   $("fresh").textContent = S.live.updated ? `Runners, odds and results last changed ${fmt({ weekday: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(S.live.updated))}. ${S.fresh ? "" : "Can't reach the scores right now, so these may be out of date."}` : "";
 }
 
