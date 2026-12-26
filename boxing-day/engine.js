@@ -184,7 +184,7 @@ export function readRace(r, prev) {
   const s = /ABANDON|VOID/.test(stage) ? "void" : stage === "WEIGHEDIN" && runners.some((h) => h.pos === 1) ? "final"
     : /^(OFF|FINISHED|RESULT|WEIGHEDIN|PHOTO)/.test(stage) ? "live" : "pre";
   const out = { s, stage, time: sum.time, runners, gone: [...gone.values()].sort((a, b) => a.name.localeCompare(b.name)) };
-  if (s === "final") {
+  if (s === "final" || (s === "live" && runners.some((h) => h.pos === 1))) { // live: finishing order known, not yet weighed in
     const firsts = runners.filter((h) => h.pos === 1), second = runners.find((h) => h.pos === 2);
     out.margin = firsts.length === 1 && second ? second.dist : "dead heat";
   }
@@ -218,7 +218,7 @@ export function settle(live) {
       }
     } else if (q.type === "race") {
       const r = R[q.n];
-      if (r) { o = { s: r.s }; if (r.s === "final") o.val = r; }
+      if (r) { o = { s: r.s }; if (r.s === "final") o.val = r; else if (r.s === "live" && r.margin !== undefined) { o.val = r; o.text = "Unofficial result"; } }
     } else if (q.type === "cr") {
       o = { s: C.s };
       if (C.s === "live" || C.s === "final") {
@@ -238,7 +238,7 @@ export function settle(live) {
       else if (r?.s === "final") {
         const v = lengths(r.margin);
         o = v === null ? { s: "void", text: { nse: "Nose", sh: "Short head", hd: "Head", nk: "Neck" }[r.margin] || r.margin } : { s: "final", val: v, text: `${r.margin} ${v > 1 ? "lengths" : "length"}` };
-      } else if (r) o = { s: r.s };
+      } else if (r) { const v = lengths(r.margin); o = { s: r.s, ...(r.s === "live" && v !== null && { val: v, text: `${r.margin} ${v > 1 ? "lengths" : "length"}` }) }; }
     }
     const fix = live.overrides?.[`q${q.n}`];
     if (fix) o = { ...o, ...fix };
@@ -255,7 +255,7 @@ export function mark(q, pick, o, live) {
   let p = 0, sub;
   if (q.type === "race") {
     const rc = o.val?.runners ? o.val : live.races?.[q.n];
-    if (!rc || o.s !== "final") return { pts: 0, live: 0 };
+    if (!rc || !o.val) return { pts: 0, live: 0 };
     let h = rc.runners.find((x) => x.id === String(pick));
     if (!h) h = sub = spFavourite(rc);
     p = { 1: 5, 2: 2, 3: 1 }[h?.pos] || 0;

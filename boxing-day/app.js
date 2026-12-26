@@ -206,9 +206,10 @@ function drawResults(t) {
   $("v-results").innerHTML = `<div class="sheet"><h2>Fixtures and results</h2></div><div class="res">${ROUNDS.map((r) => `<div class="r${r.r}"><h3>${r.name}</h3>${QS.filter((q) => q.round === r.r).map((q) => {
     const o = St[q.n], rc = S.live.races?.[q.n];
     let sc = o.s === "void" ? "Void" : o.s === "pre" ? when(q) : o.text || "", more = "";
-    if (o.s === "live" && q.type === "fb") more = o.clock; if (o.s === "live" && q.type === "race") sc = "Awaiting result";
+    if (o.s === "live" && q.type === "fb") more = o.clock; if (o.s === "live" && q.type === "race") sc = o.val ? "Unofficial" : "Awaiting result";
+    if (o.s === "live" && q.type === "margin" && o.val !== undefined) more = "Unofficial until the horses have weighed in";
     if (q.type === "race" && rc) {
-      if (o.s === "final") { sc = ""; more = [1, 2, 3].flatMap((p) => rc.runners.filter((h) => h.pos === p).map((h) => `${p}. ${h.name} ${h.price}`)).join("  ·  "); const f = spFavourite(rc); if (f && rc.gone.length) more += `  ·  SP favourite ${f.name}`; }
+      if (o.s === "final" || (o.s === "live" && o.val)) { if (o.s === "final") sc = ""; more = [1, 2, 3].flatMap((p) => rc.runners.filter((h) => h.pos === p).map((h) => `${p}. ${h.name} ${h.price}`)).join("  ·  "); const f = spFavourite(rc); if (f && rc.gone.length) more += `  ·  SP favourite ${f.name}`; }
       else if (o.s === "pre") more = `${plural(rc.runners.length, "runner")}${rc.gone.length ? `. Out: ${rc.gone.map((h) => h.name).join(", ")}` : ""}`;
     }
     if (q.type === "us" && o.s !== "pre" && o.s !== "void") sc = `${o.text}${o.s === "final" ? "" : " " + (o.clock || "")}`;
