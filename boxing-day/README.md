@@ -15,7 +15,7 @@ Family prediction game at `spanalytics.xyz/boxing-day`. 20 questions, 70 points.
 Football, NBA, NHL and cricket are read from ESPN by each open page every 30 seconds. Runners,
 non-runners and racing results come from Sporting Life through the GitHub Action, every 2 minutes
 from noon to 17:00 on Boxing Day (GitHub caches the file for up to 5 minutes). A finishing order that is not
-yet weighed in shows as live points and counts only once official.
+yet weighed in shows as live points. Live points count in the totals and the order straight away.
 
 Match odds come from the ESPN feed (DraftKings), converted to the nearest usual fraction, and stop updating at kick-off.
 NBA games

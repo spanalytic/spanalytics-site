@@ -271,13 +271,13 @@ export function table(cards, live) {
   const rows = cards.map((c) => {
     const by = Object.fromEntries(QS.map((q) => [q.n, mark(q, c.picks[q.n], S[q.n], live)]));
     const sum = (k, f = () => true) => QS.filter(f).reduce((t, q) => t + by[q.n][k], 0);
-    return { ...c, by, total: sum("pts"), live: sum("live"),
-      rounds: ROUNDS.map((r) => sum("pts", (q) => q.round === r.r)),
+    return { ...c, by, total: sum("pts") + sum("live"), live: sum("live"), // points in play count straight away
+      rounds: ROUNDS.map((r) => sum("pts", (q) => q.round === r.r) + sum("live", (q) => q.round === r.r)),
       goalGap: S[19].s === "final" ? Math.abs(S[19].val - c.picks[19]) : 0,
       fbRight: sum("pts", (q) => q.type === "fb") / 2 };
   });
   const cmp = (a, b) => b.total - a.total || (done ? a.goalGap - b.goalGap || b.fbRight - a.fbRight : 0);
-  rows.sort((a, b) => cmp(a, b) || b.live - a.live || a.name.localeCompare(b.name));
+  rows.sort((a, b) => cmp(a, b) || a.live - b.live || a.name.localeCompare(b.name));
   rows.forEach((r, i) => { r.pos = i && cmp(rows[i - 1], r) === 0 ? rows[i - 1].pos : i + 1; });
   rows.forEach((r) => { r.tied = rows.filter((x) => x.pos === r.pos).length > 1; });
   return { rows, S, max, done, settled: QS.filter((q) => ["final", "void"].includes(S[q.n].s)).length };

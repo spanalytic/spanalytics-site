@@ -184,11 +184,11 @@ function drawTable(t) {
   const on = QS.filter((q) => t.S[q.n].s === "live" && q.type !== "goals" && q.type !== "margin");
   const label = ["Football", "Racing", "Cricket", "US", "Bonus"], mine = new Set(S.mine.map((m) => slug(m.name)));
   S.treeKey = null;
-  el.innerHTML = `<div class="stack"><div class="sheet"><h2>${esc(head)}</h2><p class="lede">${t.done ? `Final. ${plural(t.max, "point")} were available.` : `${plural(left, "question")} to settle, ${t.max} points available.${t.rows.some((r) => r.live) ? " Pink points are in play and not counted yet." : ""}`}</p>
+  el.innerHTML = `<div class="stack"><div class="sheet"><h2>${esc(head)}</h2><p class="lede">${t.done ? `Final. ${plural(t.max, "point")} were available.` : `${plural(left, "question")} to settle, ${t.max} points available.${t.rows.some((r) => r.live) ? " Pink points are still in play. They count in the totals but can change." : ""}`}</p>
     ${on.length ? `<div class="now">${on.map((q) => `<div><span>${esc(brief(q))}</span><b class="lv">${esc(t.S[q.n].text || "Off")}${q.type === "fb" && t.S[q.n].clock ? " " + esc(t.S[q.n].clock) : ""}</b></div>`).join("")}</div>` : ""}</div>
     <ol class="lgt">${t.rows.map((r) => `<li class="${r.pos === 1 && r.total ? "lead " : ""}${mine.has(r.id) ? "me" : ""}"><details data-id="${esc(r.id)}"${S.open.has(r.id) ? " open" : ""}><summary>
       <span class="av">${r.pos === 1 && r.total ? crown : ""}${photo(r)}<b class="rank">${r.pos}${r.tied ? "=" : ""}</b></span><span><span class="nm">${esc(r.name)}${mine.has(r.id) ? `<span class="you">You</span>` : ""}</span><span class="sub">${r.rounds.map((p, i) => (p ? `${label[i]} ${p}` : "")).filter(Boolean).join(", ") || "Nothing yet"}</span></span>
-      <span class="tot"><span class="big">${r.total}</span>${r.live ? `<span class="lv">+${r.live} live</span>` : ""}</span></summary>
+      <span class="tot"><span class="big">${r.total}</span>${r.live ? `<span class="lv">incl. ${r.live} live</span>` : ""}</span></summary>
       <ul class="slip">${QS.map((q) => `<li><span class="w">${esc(brief(q))}</span><span class="p">${esc(said(q, r.picks[q.n]))}${isOut(q, r.picks[q.n]) ? `<small>Non-runner, now ${esc(spFavourite(S.live.races[q.n])?.name && t.S[q.n].s === "final" ? spFavourite(S.live.races[q.n]).name : "the starting-price favourite")}</small>` : ""}</span>${ptCell(q, r.by[q.n], t.S[q.n])}</li>`).join("")}</ul></details></li>`).join("")}</ol></div>`;
   if (t.done && !S.cheered) { S.cheered = true; confetti(); }
   el.querySelectorAll("details").forEach((d) => d.addEventListener("toggle", () => S.open[d.open ? "add" : "delete"](d.dataset.id)));
