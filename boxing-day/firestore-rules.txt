@@ -32,6 +32,14 @@
         && getAfter(/databases/$(database)/documents/bd26_cards/$(id)).data.at == request.time;
       allow update, delete: if false;
     }
+    // Photos: one document whose id is the family code. It can be opened by id but
+    // never listed, and once added it can only be changed in the console.
+    match /bd26_pics/{id} {
+      allow get: if true;
+      allow create: if id == 'FAMILY-CODE' && request.resource.data.keys().hasOnly(['pics'])
+        && request.resource.data.pics is map && request.resource.data.pics.size() <= 12;
+      allow list, update, delete: if false;
+    }
     match /bd26_cards/{id} {
       allow read: if !bdOpen();
       allow create: if bdOpen() && id.matches('[a-z0-9-]{1,40}') && bdCard(request.resource.data)

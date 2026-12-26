@@ -1,6 +1,6 @@
 import { T, QS, Q, ROUNDS, MAX, settle, table, spFavourite, fetchGames, mergeGames, readCricket, CRICKET_URL } from "./engine.js";
 import { openStore, slug } from "./store.js";
-import { gift, crown, tree, cracker, JOKES, confetti } from "./art.js";
+import { face, gift, crown, tree, cracker, JOKES, confetti } from "./art.js";
 
 const cfg = window.BD, $ = (i) => document.getElementById(i);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -111,6 +111,7 @@ function count() {
   $("go").disabled = early; $("go").textContent = early ? "Draft saved" : S.draft.edit ? "Check and save" : "Check and submit";
 }
 const hue = (n) => [...slug(n)].reduce((t, c) => t + c.charCodeAt(0), 0); // same present for the same name
+const photo = (r) => { const p = S.pics?.[r.id]; return /^data:image\/jpeg;base64,[\w+/=]+$/.test(p || "") ? `<img src="${p}" alt="">` : face(hue(r.name)); };
 const pull = () => `<div class="pull">${cracker}<button class="btn alt" type="button">Pull a cracker</button><div class="joke" role="status"></div></div>`;
 let jk = Math.floor(Math.random() * JOKES.length);
 function wirePull(el) { const b = el.querySelector(".pull .btn"); if (b) b.onclick = () => { const [q, a] = JOKES[jk++ % JOKES.length]; el.querySelector(".joke").innerHTML = `<b>${esc(q)}</b>${esc(a)}`; b.textContent = "Pull another"; confetti(); }; }
@@ -186,7 +187,7 @@ function drawTable(t) {
   el.innerHTML = `<div class="stack"><div class="sheet"><h2>${esc(head)}</h2><p class="lede">${t.done ? `Final. ${plural(t.max, "point")} were available.` : `${plural(left, "question")} to settle, ${t.max} points available.${t.rows.some((r) => r.live) ? " Pink points are in play and not counted yet." : ""}`}</p>
     ${on.length ? `<div class="now">${on.map((q) => `<div><span>${esc(brief(q))}</span><b class="lv">${esc(t.S[q.n].text || "Off")}${q.type === "fb" && t.S[q.n].clock ? " " + esc(t.S[q.n].clock) : ""}</b></div>`).join("")}</div>` : ""}</div>
     <ol class="lgt">${t.rows.map((r) => `<li class="${r.pos === 1 && r.total ? "lead " : ""}${mine.has(r.id) ? "me" : ""}"><details data-id="${esc(r.id)}"${S.open.has(r.id) ? " open" : ""}><summary>
-      <span class="rank">${r.pos === 1 && r.total ? crown : ""}${r.pos}${r.tied ? "=" : ""}</span><span><span class="nm">${esc(r.name)}${mine.has(r.id) ? `<span class="you">You</span>` : ""}</span><span class="sub">${r.rounds.map((p, i) => (p ? `${label[i]} ${p}` : "")).filter(Boolean).join(", ") || "Nothing yet"}</span></span>
+      <span class="av">${r.pos === 1 && r.total ? crown : ""}${photo(r)}<b class="rank">${r.pos}${r.tied ? "=" : ""}</b></span><span><span class="nm">${esc(r.name)}${mine.has(r.id) ? `<span class="you">You</span>` : ""}</span><span class="sub">${r.rounds.map((p, i) => (p ? `${label[i]} ${p}` : "")).filter(Boolean).join(", ") || "Nothing yet"}</span></span>
       <span class="tot"><span class="big">${r.total}</span>${r.live ? `<span class="lv">+${r.live} live</span>` : ""}</span></summary>
       <ul class="slip">${QS.map((q) => `<li><span class="w">${esc(brief(q))}</span><span class="p">${esc(said(q, r.picks[q.n]))}${isOut(q, r.picks[q.n]) ? `<small>Non-runner, now ${esc(spFavourite(S.live.races[q.n])?.name && t.S[q.n].s === "final" ? spFavourite(S.live.races[q.n]).name : "the starting-price favourite")}</small>` : ""}</span>${ptCell(q, r.by[q.n], t.S[q.n])}</li>`).join("")}</ul></details></li>`).join("")}</ol></div>`;
   if (t.done && !S.cheered) { S.cheered = true; confetti(); }
@@ -196,7 +197,7 @@ function drawPicks(t) {
   const el = $("v-picks");
   if (!t) { el.innerHTML = `<div class="sheet"><div class="done">${gift(0)}<div><h2>No peeking</h2><p class="lede">Every card is sealed until noon on Boxing Day. Then everyone's 20 picks open here, side by side.</p></div></div></div>`; return; }
   const x = el.querySelector(".scroll")?.scrollLeft || 0;
-  el.innerHTML = `<div class="sheet"><h2>Who picked what</h2><p class="lede">Green means it scored.${t.rows.some((r) => r.live) ? " Pink is scoring as things stand." : ""}</p><div class="scroll" tabindex="0" role="region" aria-label="All picks"><table class="grid"><thead><tr><th scope="col">Question</th>${t.rows.map((r) => `<th scope="col">${esc(r.name)}</th>`).join("")}</tr></thead>
+  el.innerHTML = `<div class="sheet"><h2>Who picked what</h2><p class="lede">Green means it scored.${t.rows.some((r) => r.live) ? " Pink is scoring as things stand." : ""}</p><div class="scroll" tabindex="0" role="region" aria-label="All picks"><table class="grid"><thead><tr><th scope="col">Question</th>${t.rows.map((r) => `<th scope="col"><span class="av">${photo(r)}</span>${esc(r.name)}</th>`).join("")}</tr></thead>
     <tbody>${QS.map((q) => `<tr><th scope="row">${esc(brief(q))}</th>${t.rows.map((r) => { const m = r.by[q.n], s = t.S[q.n].s, v = r.picks[q.n];
       return `<td class="${m.pts ? "hit" : m.live ? "warm" : s === "final" || s === "void" ? "out" : ""}"><span>${v === undefined ? "–" : isOut(q, v) ? `<s>${esc(said(q, v, 1))}</s>` : esc(said(q, v, 1))}${m.pts && m.pts < q.max ? ` (${m.pts})` : ""}</span></td>`; }).join("")}</tr>`).join("")}</tbody></table></div></div>`;
   el.querySelector(".scroll").scrollLeft = x;
@@ -269,7 +270,7 @@ async function loadLive() {
   S.live = L; draw();
 }
 async function loadNames() { try { S.names = await S.store.names(); draw(); } catch (e) { console.warn(e); } }
-async function loadCards() { try { S.cards = await S.store.cards(); draw(); } catch (e) { console.warn(e); setTimeout(loadCards, 8000); } }
+async function loadCards() { try { S.cards = await S.store.cards(); draw(); if (!S.pics && S.code && S.store.pics) { S.pics = {}; try { S.pics = await S.store.pics(S.code); draw(); } catch (e) { console.warn(e); } } } catch (e) { console.warn(e); setTimeout(loadCards, 8000); } }
 
 async function start() {
   if (S.draft.v !== 2) { for (const n of [12, 13, 14]) delete S.draft.picks[n]; S.draft.v = 2; mem.set("draft", S.draft); }

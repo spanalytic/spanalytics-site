@@ -11,6 +11,11 @@ export async function openStore(cfg) {
     .map((d) => ({ id: d.id, name: d.data().name, at: d.data().at?.toMillis?.() || 0 })).sort((a, b) => a.at - b.at);
   return {
     names,
+    /** Photos live in one document that can only be opened by the family code, never listed. */
+    async pics(code) {
+      const d = await F.getDoc(F.doc(db, "bd26_pics", code));
+      return d.exists() ? d.data().pics : {};
+    },
     async cards() {
       return (await F.getDocs(F.collection(db, "bd26_cards"))).docs.map((d) => {
         const v = d.data(), picks = {};
